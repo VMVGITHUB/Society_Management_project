@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SocietyPro - Technical Defect Audit & Resolution Report</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm 12mm 14mm;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Noto Sans', 'DejaVu Sans', Arial, sans-serif;
+    color: #1e293b;
+    background-color: #ffffff;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+  .page-break { page-break-after: always; break-after: page; }
+  .no-break { page-break-inside: avoid; break-inside: avoid; }
+
+  /* Header / Banner (solid color for LibreOffice compatibility) */
+  .header-table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #1e3a8a;
+    margin-bottom: 4mm;
+  }
+  .header-table td {
+    padding: 5mm 6mm;
+    color: #ffffff;
+    border: none;
+    background-color: #1e3a8a;
+  }
+  .header-title {
+    font-size: 17pt;
+    font-weight: bold;
+    color: #ffffff;
+    margin-bottom: 1.5mm;
+  }
+  .header-sub {
+    font-size: 9.5pt;
+    color: #dbeafe;
+  }
+
+  /* Meta Bar */
+  .meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 4mm;
+    background-color: #f1f5f9;
+    border: 1pt solid #cbd5e1;
+  }
+  .meta-table td {
+    padding: 2mm 3mm;
+    font-size: 8.5pt;
+    color: #334155;
+    border: 1pt solid #cbd5e1;
+    width: 25%;
+  }
+
+  /* Summary KPI Grid */
+  .kpi-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 3mm 0;
+    margin-bottom: 4mm;
+  }
+  .kpi-cell {
+    width: 25%;
+    background-color: #f8fafc;
+    border: 1.5pt solid #94a3b8;
+    padding: 2.5mm;
+    text-align: center;
+  }
+  .kpi-num { font-size: 12pt; font-weight: bold; }
+  .kpi-lbl { font-size: 7.5pt; font-weight: bold; color: #475569; margin-top: 1mm; }
+
+  /* Bug Card */
+  .bug-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1.5pt solid #94a3b8;
+    margin-bottom: 4.5mm;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .bug-header-cell {
+    background-color: #e2e8f0;
+    padding: 2.5mm 4mm;
+    border-bottom: 1pt solid #94a3b8;
+  }
+  .bug-title {
+    font-size: 10.5pt;
+    font-weight: bold;
+    color: #1e3a8a;
+  }
+  .bug-badges {
+    font-size: 8pt;
+    font-weight: bold;
+    margin-top: 1mm;
+  }
+  .badge-critical { color: #b91c1c; background-color: #fee2e2; padding: 1pt 4pt; }
+  .badge-high { color: #c2410c; background-color: #ffedd5; padding: 1pt 4pt; }
+  .badge-resolved { color: #15803d; background-color: #dcfce7; padding: 1pt 4pt; }
+
+  .bug-body-cell {
+    padding: 3mm 4mm;
+    background-color: #ffffff;
+  }
+  .section-label {
+    font-size: 8.5pt;
+    font-weight: bold;
+    color: #334155;
+    margin-top: 2mm;
+    margin-bottom: 1mm;
+  }
+  .marathi-box {
+    background-color: #eff6ff;
+    border-left: 3pt solid #2563eb;
+    padding: 2.5mm 3.5mm;
+    font-size: 9pt;
+    color: #1e3a8a;
+    margin-bottom: 2mm;
+  }
+  .rca-text {
+    font-size: 8.5pt;
+    color: #475569;
+    margin-bottom: 2mm;
+  }
+  pre.diff-box {
+    background-color: #0f172a;
+    color: #f8fafc;
+    font-family: 'DejaVu Sans Mono', Consolas, monospace;
+    font-size: 7.8pt;
+    padding: 2.5mm 3mm;
+    margin: 1.5mm 0 2mm 0;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    line-height: 1.35;
+  }
+  .diff-del { color: #fca5a5; font-weight: bold; }
+  .diff-add { color: #86efac; font-weight: bold; }
+  .diff-info { color: #93c5fd; }
+
+  .outcome {
+    font-size: 8.8pt;
+    color: #15803d;
+    font-weight: bold;
+    background-color: #f0fdf4;
+    padding: 1.5mm 3mm;
+    border: 1pt solid #bbf7d0;
+  }
+
+  /* Summary Table */
+  .audit-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    margin-top: 2mm;
+  }
+  .audit-table th {
+    background-color: #1e3a8a;
+    color: #ffffff;
+    padding: 2mm 3mm;
+    text-align: left;
+    border: 1pt solid #1e3a8a;
+  }
+  .audit-table td {
+    padding: 2mm 3mm;
+    border: 1pt solid #cbd5e1;
+    color: #334155;
+  }
+  code {
+    font-family: 'DejaVu Sans Mono', Consolas, monospace;
+    background-color: #f1f5f9;
+    padding: 0.5pt 2pt;
+    font-size: 8pt;
+    color: #0f172a;
+  }
+  .footer-note {
+    text-align: center;
+    color: #64748b;
+    font-size: 8pt;
+    margin-top: 4mm;
+    border-top: 1pt solid #cbd5e1;
+    padding-top: 2mm;
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<table class="header-table">
+  <tr>
+    <td>
+      <div class="header-title">SocietyPro – Engineering Defect Audit &amp; Resolution Report</div>
+      <div class="header-sub">Technical Root Cause Analysis (RCA), Code Fixes &amp; Verification Summary for Team Review</div>
+    </td>
+  </tr>
+</table>
+
+<!-- META -->
+<table class="meta-table">
+  <tr>
+    <td><strong>Project:</strong> SocietyPro</td>
+    <td><strong>Author:</strong> Geeta Todmal</td>
+    <td><strong>Status:</strong> 100% Resolved &amp; Verified</td>
+    <td><strong>Stack:</strong> Docker / Python 3.12 / Flask / JS</td>
+  </tr>
+</table>
+
+<!-- KPI SUMMARY -->
+<table class="kpi-table">
+  <tr>
+    <td class="kpi-cell" style="border-color: #ef4444;">
+      <div class="kpi-num" style="color: #b91c1c;">4 / 4</div>
+      <div class="kpi-lbl">CRITICAL BUGS FIXED</div>
+    </td>
+    <td class="kpi-cell" style="border-color: #22c55e;">
+      <div class="kpi-num" style="color: #15803d;">10 / 10</div>
+      <div class="kpi-lbl">PYTEST SUITE PASS</div>
+    </td>
+    <td class="kpi-cell" style="border-color: #3b82f6;">
+      <div class="kpi-num" style="color: #1d4ed8;">0</div>
+      <div class="kpi-lbl">JS SYNTAX ERRORS</div>
+    </td>
+    <td class="kpi-cell" style="border-color: #10b981;">
+      <div class="kpi-num" style="color: #047857;">HEALTHY</div>
+      <div class="kpi-lbl">DOCKER STATUS</div>
+    </td>
+  </tr>
+</table>
+
+<!-- BUG 1 -->
+<table class="bug-table">
+  <tr>
+    <td class="bug-header-cell">
+      <div class="bug-title">Bug #1: Backend Crash (ValueError) – Incomplete Format Specifier</div>
+      <div class="bug-badges">
+        <span class="badge-critical">CRITICAL</span> &nbsp; <span class="badge-resolved">RESOLVED</span>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td class="bug-body-cell">
+      <div class="marathi-box">
+        <strong>काय समस्या होती (Error &amp; Solution):</strong><br>
+        बॅकएंड सुरू होताना <code>log.info("→ %", DB_PATH)</code> मुळे स्ट्रिंग फॉरमॅट एरर (<code>ValueError: incomplete format</code>) येऊन ॲप क्रॅश होत होते. आम्ही ते योग्य <code>%s</code> फॉरमॅट स्पेसिफायर देऊन फिक्स केले.
+      </div>
+      <div class="section-label">Root Cause Analysis (RCA):</div>
+      <div class="rca-text">
+        Python's <code>logging</code> module performs printf-style string interpolation when arguments are supplied. A lone <code>%</code> without a type character (such as <code>%s</code>) breaks format parsing and raises an unhandled <code>ValueError</code> on startup inside <code>init_db()</code>.
+      </div>
+      <div class="section-label">Code Fix — File: <code>backend/app.py</code> (Line 1819)</div>
+      <pre class="diff-box"><span class="diff-del">- log.info("✅  DB ready → %", DB_PATH)</span>
+<span class="diff-add">+ log.info("✅  DB ready → %s", DB_PATH)</span>
+<span class="diff-info"># Also standardized logging.basicConfig format string in backend/app.py</span></pre>
+      <div class="outcome">✓ परिणाम: बॅकएंड क्रॅश न होता <code>societypro.db</code> सोबत सुरक्षित सुरू झाले.</div>
+    </td>
+  </tr>
+</table>
+
+<!-- BUG 2 -->
+<table class="bug-table">
+  <tr>
+    <td class="bug-header-cell">
+      <div class="bug-title">Bug #2: Frontend JavaScript Syntax Error – Get OTP Button Unresponsive</div>
+      <div class="bug-badges">
+        <span class="badge-critical">CRITICAL</span> &nbsp; <span class="badge-resolved">RESOLVED</span>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td class="bug-body-cell">
+      <div class="marathi-box">
+        <strong>काय समस्या होती (Error &amp; Solution):</strong><br>
+        <code>loadMaintenance()</code> फंक्शनमध्ये एक अतिरिक्त closing brace <code>}</code> लागल्याने <code>await</code> चा syntax error येत होता, ज्यामुळे ब्राऊझरमध्ये JavaScript लोड होणे पूर्णपणे थांबले होते आणि <strong>'Get OTP'</strong> बटण काम करत नव्हते. आम्ही तो कोड क्लीन करून Node.js <code>vm.Script</code> द्वारे १००% व्हॅलिडेट केला.
+      </div>
+      <div class="section-label">Root Cause Analysis (RCA):</div>
+      <div class="rca-text">
+        An extra closing brace <code>}</code> terminated <code>async function loadMaintenance()</code> early, leaving subsequent <code>await GET(...)</code> statements in top-level script scope. Because top-level <code>await</code> is invalid in non-module scripts, the browser aborted parsing the entire <code>&lt;script&gt;</code> block, preventing <code>doSendOtp()</code> from running.
+      </div>
+      <div class="section-label">Code Fix — File: <code>backend/static/index.html</code> (Lines 1372–1385)</div>
+      <pre class="diff-box"><span class="diff-del">- const today=new Date(); const m=`${today.getFullYear()}-${...}-01`;}  // Stray brace!</span>
+<span class="diff-del">- try { const r=await GET(...); ... }  // SyntaxError: await outside async</span>
+<span class="diff-add">+ async function loadMaintenance() {</span>
+<span class="diff-add">+   const today=new Date(); const m=`${today.getFullYear()}-${...}-01`;</span>
+<span class="diff-add">+   try { const r=await GET(...); ... }</span>
+<span class="diff-add">+ }</span>
+<span class="diff-info"># Also fixed genBills() template literal &amp; restored buildOtpBoxes()</span></pre>
+      <div class="outcome">✓ परिणाम: Node.js <code>vm.Script</code> वर 0 errors; 'Get OTP' बटण व 6-digit OTP boxes सुरळीत कार्यरत झाले.</div>
+    </td>
+  </tr>
+</table>
+
+<div class="page-break"></div>
+
+<!-- BUG 3 -->
+<table class="bug-table">
+  <tr>
+    <td class="bug-header-cell">
+      <div class="bug-title">Bug #3: PyJWT 2.8+ Breaking Change – InvalidSubjectError During Login</div>
+      <div class="bug-badges">
+        <span class="badge-high">HIGH SEVERITY</span> &nbsp; <span class="badge-resolved">RESOLVED</span>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td class="bug-body-cell">
+      <div class="marathi-box">
+        <strong>काय समस्या होती (Error &amp; Solution):</strong><br>
+        नवीन <strong>PyJWT 2.8+</strong> मध्ये token चा subject claim (<code>sub</code>) strictly string असावा लागतो. आधी पूर्णांक (integer) UID जात असल्याने <code>InvalidSubjectError</code> येत होता. आम्ही <code>str(uid)</code> करून टोकन ऑथेंटिकेशन पूर्ववत केले.
+      </div>
+      <div class="section-label">Root Cause Analysis (RCA):</div>
+      <div class="rca-text">
+        PyJWT 2.8+ strictly enforces RFC 7519 rules requiring the registered <code>sub</code> claim to be a string. Passing an integer database ID inside <code>make_token()</code> threw <code>jwt.exceptions.InvalidSubjectError</code> during OTP verification.
+      </div>
+      <div class="section-label">Code Fix — File: <code>backend/app.py</code> (Token Generation &amp; Middleware)</div>
+      <pre class="diff-box"><span class="diff-del">- {"sub": uid, "role": role, "exp": ...}</span>
+<span class="diff-add">+ {"sub": str(uid), "role": role, "exp": ...}  # RFC-compliant string subject</span>
+<span class="diff-info"># Safely cast back to integer inside @auth_required decorator:</span>
+<span class="diff-add">+ g.uid = int(p["sub"]) if str(p["sub"]).isdigit() else p["sub"]</span></pre>
+      <div class="outcome">✓ परिणाम: सर्व 5 युझर रोल्ससाठी JWT टोकन निर्मिती व डॅशबोर्ड ऑथेंटिकेशन १००% यशस्वी झाले.</div>
+    </td>
+  </tr>
+</table>
+
+<!-- BUG 4 -->
+<table class="bug-table">
+  <tr>
+    <td class="bug-header-cell">
+      <div class="bug-title">Bug #4: Docker &amp; Nginx Port Mismatch (5000 vs 5001) – 502 Bad Gateway</div>
+      <div class="bug-badges">
+        <span class="badge-critical">CRITICAL</span> &nbsp; <span class="badge-resolved">RESOLVED</span>
+      </div>
+    </td>
+  </tr>
+  <tr>
+    <td class="bug-body-cell">
+      <div class="marathi-box">
+        <strong>काय समस्या होती (Error &amp; Solution):</strong><br>
+        <code>docker-compose.yml</code> मध्ये हेल्थचेक <strong>5001</strong> तपासत होता, तर बॅकएंड <strong>5000</strong> वर चालू होता, आणि Nginx <strong>5001</strong> वर प्रॉक्सी करत होता. आम्ही संपूर्ण स्टॅक <strong>Port 5000</strong> वर सिंक्रोनाइझ केला, ज्यामुळे कंटेनर्स Healthy झाले आणि 502 Bad Gateway चा एरर कायमचा मिटला.
+      </div>
+      <div class="section-label">Root Cause Analysis (RCA):</div>
+      <div class="rca-text">
+        Flask listened on port 5000 per <code>config.yaml</code>, whereas the Docker healthcheck polled port 5001 and Nginx forwarded <code>/api/*</code> traffic to <code>backend:5001</code>. This caused healthchecks to fail ("unhealthy") and triggered 502 Bad Gateway errors on API calls.
+      </div>
+      <div class="section-label">Code Fix — Files: <code>docker-compose.yml</code> &amp; <code>frontend/nginx.conf</code></div>
+      <pre class="diff-box"><span class="diff-info"># frontend/nginx.conf:</span>
+<span class="diff-del">- proxy_pass http://backend:5001;</span>
+<span class="diff-add">+ proxy_pass http://backend:5000;</span>
+
+<span class="diff-info"># docker-compose.yml:</span>
+<span class="diff-del">- test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:5001/')\""]</span>
+<span class="diff-add">+ test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/')\""]</span></pre>
+      <div class="outcome">✓ परिणाम: <code>docker compose up --build -d</code> वर दोन्ही कंटेनर्स Healthy स्थितीत सुरळीत सुरू झाले.</div>
+    </td>
+  </tr>
+</table>
+
+<!-- SUMMARY TABLE -->
+<div class="no-break">
+  <div style="font-size: 10.5pt; font-weight: bold; color: #1e3a8a; margin-top: 2mm; margin-bottom: 1.5mm;">
+    Verified Resolution Audit Summary
+  </div>
+  <table class="audit-table">
+    <thead>
+      <tr>
+        <th>Check Area</th>
+        <th>Tool / Command Used</th>
+        <th>Verified Outcome</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Backend Unit &amp; Auth Tests</strong></td>
+        <td><code>.venv/bin/pytest -v</code></td>
+        <td><strong style="color: #15803d;">10 / 10 Tests PASSED</strong> (OTP flow, RBAC, Validation)</td>
+      </tr>
+      <tr>
+        <td><strong>Frontend JS Compilation</strong></td>
+        <td>Node.js <code>vm.Script</code></td>
+        <td><strong style="color: #15803d;">0 Syntax Errors</strong> (<code>backend/static/index.html</code>)</td>
+      </tr>
+      <tr>
+        <td><strong>Docker Containers</strong></td>
+        <td><code>docker compose ps</code></td>
+        <td><strong style="color: #15803d;">Up (healthy)</strong> on Port 80, 8081 &amp; 5000</td>
+      </tr>
+      <tr>
+        <td><strong>End-to-End OTP API</strong></td>
+        <td><code>POST /api/auth/send-otp</code></td>
+        <td><strong style="color: #15803d;">HTTP 200 OK</strong> (OTP generated &amp; JWT verified)</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="footer-note">
+  SocietyPro Engineering Audit Report &bull; Prepared by Geeta Todmal &bull; All Defects Resolved &amp; Verified
+</div>
+
+</body>
+</html>

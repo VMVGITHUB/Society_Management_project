@@ -1,0 +1,185 @@
+version: "3.9"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SocietyPro - Production Docker Compose
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+#  Usage:
+#    Development:  docker compose up
+#    Production:   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+#  Services:
+#    - backend:  Flask API (port 5000)
+#    - frontend: Nginx static + reverse proxy (port 80/443)
+#    - redis:    Cache & OTP storage (optional, for production)
+#
+#  Demo logins (OTP shown in backend logs):
+#    9999000001  →  Society Admin
+#    9999000002  →  Owner (Suresh Mehta, A-101)
+#    9999000003  →  Owner (Priya Sharma, A-201)
+#    9999000006  →  Tenant (Ravi Kumar, A-201)
+#    9999000008  →  Guard (Ramesh Yadav)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Backend - Flask API + SQLite
+  # ─────────────────────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: societypro_backend
+    restart: unless-stopped
+    
+    environment:
+      # Database
+      DB_PATH: /data/societypro.db
+      CONFIG_PATH: /app/config.yaml
+      
+      # Security
+      SECRET_KEY: ${SECRET_KEY:-societypro-secret-key-change-in-production-min-32-chars}
+      
+      # External Services (optional)
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_SECRET: ${RAZORPAY_SECRET:-}
+      
+      # Redis (if enabled)
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      
+      # App Settings
+      FLASK_ENV: ${FLASK_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - sp_data:/data
+      - sp_logs:/app/logs
+      
+    ports:
+      - "5000:5000"
+      
+    networks:
+      - societypro_network
+      
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/')\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+      
+    depends_on:
+      redis:
+        condition: service_healthy
+        
+    labels:
+      - "com.societypro.service=backend"
+      - "com.societypro.version=2.0"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Frontend - Nginx (static files + reverse proxy)
+  # ─────────────────────────────────────────────────────────────────────────────
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: societypro_frontend
+    restart: unless-stopped
+    
+    volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/assets:/usr/share/nginx/html/assets:ro
+      - sp_nginx_cache:/var/cache/nginx
+      
+    ports:
+      - "80:80"
+      - "443:443"
+      
+    networks:
+      - societypro_network
+      
+    depends_on:
+      backend:
+        condition: service_healthy
+        
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      
+    labels:
+      - "com.societypro.service=frontend"
+      - "com.societypro.version=2.0"
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Redis - Cache & OTP Storage (Optional, for production)
+  # ─────────────────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: societypro_redis
+    restart: unless-stopped
+    
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD:-societypro_redis_pass}
+      
+    volumes:
+      - sp_redis_data:/data
+      
+    ports:
+      - "6379:6379"
+      
+    networks:
+      - societypro_network
+      
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      
+    labels:
+      - "com.societypro.service=redis"
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Networks
+# ═══════════════════════════════════════════════════════════════════════════════
+networks:
+  societypro_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Volumes - Persistent Data
+# ═══════════════════════════════════════════════════════════════════════════════
+volumes:
+  sp_data:
+    driver: local
+    labels:
+      - "com.societypro.volume=database"
+      
+  sp_logs:
+    driver: local
+    labels:
+      - "com.societypro.volume=logs"
+      
+  sp_redis_data:
+    driver: local
+    labels:
+      - "com.societypro.volume=redis"
+      
+  sp_nginx_cache:
+    driver: local
+    labels:
+      - "com.societypro.volume=nginx_cache"

@@ -1,0 +1,99 @@
+app:
+  debug: false
+  name: SocietyPro
+  port: 5000
+  secret_key: change-this-in-production-min-32-chars
+  timezone: Asia/Kolkata
+cors:
+  origins:
+  - http://localhost
+  - http://localhost:80
+  - http://localhost:8080
+  - http://localhost:8081
+  - http://localhost:3000
+  - http://localhost:5173
+  - http://127.0.0.1:5000
+  - http://127.0.0.1:5001
+database:
+  host: mysql
+  max_overflow: 40
+  name: societypro_db
+  password: societypro_pass
+  pool_recycle: 3600
+  pool_size: 20
+  pool_timeout: 30
+  port: 3306
+  root_password: rootpassword
+  user: societypro_user
+email:
+  enabled: false
+  provider: smtp
+  sendgrid:
+    api_key: ''
+  smtp:
+    from: noreply@societypro.com
+    host: smtp.gmail.com
+    password: ''
+    port: 587
+    user: ''
+features:
+  auto_penalty_after_days: 10
+  email_receipts: false
+  penalty_pct: 2.0
+  visitor_approval_push: false
+  visitor_approval_sms: false
+firebase:
+  credentials_path: /app/firebase-credentials.json
+  enabled: false
+jwt:
+  access_token_expiry_hours: 24
+  refresh_token_expiry_days: 30
+logging:
+  file: /app/logs/societypro.log
+  format: '%(asctime)s %(levelname)s %(name)s %(message)s'
+  level: INFO
+otp:
+  expiry_minutes: 5
+  fast2sms:
+    api_key: ''
+    sender_id: SCPRO
+  length: 6
+  max_attempts: 3
+  msg91:
+    auth_key: ''
+    route: '4'
+    sender_id: SCPRO
+    template_id: ''
+  provider: console
+  twilio:
+    account_sid: ''
+    auth_token: ''
+    from_number: ''
+payment:
+  currency: INR
+  gateway: simulate
+  payu:
+    base_url: https://test.payu.in
+    merchant_key: ''
+    merchant_salt: ''
+  processing_fee_pct: 1.5
+  razorpay:
+    key_id: ''
+    key_secret: ''
+    webhook_secret: ''
+  yearly_discount_pct: 10.0
+redis:
+  db: 0
+  host: redis
+  otp_ttl_seconds: 300
+  password: ''
+  port: 6379
+storage:
+  local_path: /app/uploads
+  max_file_mb: 10
+  provider: local
+  s3:
+    access_key: ''
+    bucket: societypro-files
+    region: ap-south-1
+    secret_key: ''

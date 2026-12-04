@@ -1,0 +1,131 @@
+{{- if .Values.backend.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "societypro.fullname" . }}-backend
+  labels:
+    {{- include "societypro.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  {{- if not .Values.backend.autoscaling.enabled }}
+  replicas: {{ .Values.backend.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "societypro.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.backend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "societypro.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      {{- with .Values.backend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: backend
+        image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+        imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+        {{- with .Values.backend.securityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.backend.service.targetPort }}
+          protocol: TCP
+        env:
+        - name: FLASK_ENV
+          value: {{ .Values.backend.env.FLASK_ENV | quote }}
+        - name: LOG_LEVEL
+          value: {{ .Values.backend.env.LOG_LEVEL | quote }}
+        - name: DB_PATH
+          value: {{ .Values.backend.env.DB_PATH | quote }}
+        - name: CONFIG_PATH
+          value: {{ .Values.backend.env.CONFIG_PATH | quote }}
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.backend.secrets.existingSecret | default (include "societypro.fullname" .) }}
+              key: secret-key
+        - name: RAZORPAY_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.backend.secrets.existingSecret | default (include "societypro.fullname" .) }}
+              key: razorpay-key-id
+              optional: true
+        - name: RAZORPAY_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.backend.secrets.existingSecret | default (include "societypro.fullname" .) }}
+              key: razorpay-secret
+              optional: true
+        - name: MSG91_AUTH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.backend.secrets.existingSecret | default (include "societypro.fullname" .) }}
+              key: msg91-auth-key
+              optional: true
+        {{- if .Values.redis.enabled }}
+        - name: REDIS_HOST
+          value: {{ include "societypro.fullname" . }}-redis
+        - name: REDIS_PORT
+          value: {{ .Values.redis.service.port | quote }}
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.redis.auth.existingSecret | default (printf "%s-redis" (include "societypro.fullname" .)) }}
+              key: {{ .Values.redis.auth.existingSecretPasswordKey }}
+        {{- end }}
+        {{- with .Values.backend.livenessProbe }}
+        livenessProbe:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.backend.readinessProbe }}
+        readinessProbe:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        resources:
+          {{- toYaml .Values.backend.resources | nindent 10 }}
+        volumeMounts:
+        - name: data
+          mountPath: {{ .Values.backend.persistence.mountPath }}
+        - name: config
+          mountPath: /app/config.yaml
+          subPath: config.yaml
+        - name: logs
+          mountPath: /app/logs
+      volumes:
+      - name: data
+        {{- if .Values.backend.persistence.enabled }}
+        persistentVolumeClaim:
+          claimName: {{ include "societypro.fullname" . }}-backend-data
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      - name: config
+        configMap:
+          name: {{ include "societypro.fullname" . }}-config
+      - name: logs
+        emptyDir: {}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
