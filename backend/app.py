@@ -332,7 +332,7 @@ def send_otp_route():
 
     resp_data = {"message": "OTP sent"}
     # In development or console mode, provide dev_otp for automated testing and demo convenience
-    if CFG.get("app", {}).get("debug") or CFG.get("otp", {}).get("provider") == "console":
+    if CFG.get("app", {}).get("debug") and CFG.get("otp", {}).get("provider") == "console" and CFG.get("otp", {}).get("expose_dev_otp", True):
         resp_data["dev_otp"] = otp
     return ok(resp_data)
 
