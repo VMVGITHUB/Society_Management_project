@@ -77,6 +77,13 @@ def gen_otp():
 def gen_receipt(sid):
     return f"RCP-{sid}-{datetime.now().strftime('%Y%m%d')}-{''.join(secrets.choice(string.digits) for _ in range(6))}"
 
+_OTP_IP_HITS = {}
+def otp_ip_allow(ip, limit=10, window_sec=60):
+    now = time.time()
+    hits = [t for t in _OTP_IP_HITS.get(ip, []) if now - t < window_sec]
+    if len(hits) >= limit: _OTP_IP_HITS[ip] = hits; return False
+    hits.append(now); _OTP_IP_HITS[ip] = hits; return True
+
 def send_otp_sms(mobile, otp):
     provider = CFG.get("otp", {}).get("provider", "console")
     if CFG.get("app", {}).get("debug", False) or provider == "console":
@@ -316,6 +323,10 @@ def send_otp_route():
     d = request.json or {}
     mobile = re.sub(r"\D", "", str(d.get("mobile", "")))
     if len(mobile) < 10: return err("Enter a valid 10-digit mobile number")
+
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip() or "unknown"
+    if not otp_ip_allow(client_ip):
+        return err("Too many OTP requests. Please try again later.", 429)
 
     # Rate limit check (30s cooldown between OTP requests for same mobile)
     existing = _OTP.get(mobile)
