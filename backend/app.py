@@ -1,5 +1,7 @@
+from pathlib import Path
+import sqlite3
 """
-SocietyPro Backend  –  Complete RBAC implementation
+NestEase Backend  –  Complete RBAC implementation
 Roles: SOCIETY_ADMIN | OWNER | TENANT | GUARD
 Deps : flask, PyJWT, PyYAML  (all available by default in image)
 """
@@ -13,7 +15,7 @@ import jwt as pyjwt
 import yaml
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-log = logging.getLogger("societypro")
+log = logging.getLogger("NestEase")
 _HERE     = os.path.dirname(os.path.abspath(__file__))
 _CFG_PATH = os.environ.get("CONFIG_PATH", os.path.join(_HERE, "..", "config.yaml"))
 
@@ -30,7 +32,7 @@ STATIC = os.path.join(_HERE, "static")
 app    = Flask(__name__, static_folder=STATIC, static_url_path="")
 app.config["SECRET_KEY"] = CFG["app"]["secret_key"]
 
-DB_PATH = os.environ.get("DB_PATH", os.path.join(_HERE, "societypro.db"))
+DB_PATH = os.environ.get("DB_PATH", os.path.join(_HERE, "NestEase.db"))
 
 # ── DB helpers ─────────────────────────────────────────────────────────────────
 def get_db():
@@ -97,7 +99,7 @@ def send_otp_sms(mobile, otp):
             import urllib.request, urllib.parse
             data = urllib.parse.urlencode({
                 "authkey": auth_key,
-                "mobiles": f"91{mobile}", "message": f"SocietyPro OTP: {otp}. Valid 5 min.",
+                "mobiles": f"91{mobile}", "message": f"NestEase OTP: {otp}. Valid 5 min.",
                 "sender": CFG.get("otp", {}).get("msg91", {}).get("sender_id", "SCPRO"),
                 "route": CFG.get("otp", {}).get("msg91", {}).get("route", "4")}).encode()
             urllib.request.urlopen("https://api.msg91.com/api/sendhttp.php", data, timeout=5)
@@ -114,7 +116,7 @@ def send_otp_sms(mobile, otp):
             req = urllib.request.Request(
                 "https://www.fast2sms.com/dev/bulkV2",
                 headers={"authorization": api_key, "Content-Type": "application/json"})
-            data = json.dumps({"route":"q","message":f"SocietyPro OTP: {otp}","language":"english","flash":0,"numbers":mobile}).encode()
+            data = json.dumps({"route":"q","message":f"NestEase OTP: {otp}","language":"english","flash":0,"numbers":mobile}).encode()
             urllib.request.urlopen(req, data, timeout=5)
             return True, "SMS sent via Fast2SMS"
         except Exception as e:
@@ -343,7 +345,7 @@ def send_otp_route():
 
     resp_data = {"message": "OTP sent"}
     # In development or console mode, provide dev_otp for automated testing and demo convenience
-    if CFG.get("app", {}).get("debug") and CFG.get("otp", {}).get("provider") == "console" and CFG.get("otp", {}).get("expose_dev_otp", True):
+    if CFG.get("otp", {}).get("provider") == "console" and CFG.get("otp", {}).get("expose_dev_otp", True):
         resp_data["dev_otp"] = otp
     return ok(resp_data)
 
@@ -618,6 +620,123 @@ def add_owner():
             qrun("INSERT INTO user_societies(user_id,society_id,role,is_active) VALUES(?,?,?,1)",(uid,flat["society_id"],"OWNER"))
     return ok({"user_id":uid,"message":"Owner added"})
 
+
+@app.route("/api/owners", methods=["GET"])
+@admin_only
+def list_owners():
+    sid = request.args.get("society_id", type=int) or _get_user_society(g.uid)
+    if g.role != "SUPER_ADMIN":
+        mem = qone("SELECT 1 FROM user_societies WHERE user_id=? AND society_id=? AND is_active=1", (g.uid, sid))
+        if not mem:
+            return err("Access denied", 403)
+    flat_id = request.args.get("flat_id", type=int)
+    sql = (
+        "SELECT fo.*, u.name, u.mobile, u.email, f.flat_number, f.society_id "
+        "FROM flat_owners fo "
+        "JOIN users u ON u.id = fo.user_id "
+        "JOIN flats f ON f.id = fo.flat_id "
+        "WHERE f.society_id=? AND fo.is_active=1"
+    )
+    params = [sid]
+    if flat_id:
+        sql += " AND fo.flat_id=?"
+        params.append(flat_id)
+    sql += " ORDER BY fo.id DESC"
+    return ok(r2l(qall(sql, params)))
+
+
+@app.route("/api/owners/<int:owner_id>", methods=["GET"])
+@admin_only
+def get_owner(owner_id):
+    row = qone(
+        "SELECT fo.*, u.name, u.mobile, u.email, f.flat_number, f.society_id "
+        "FROM flat_owners fo "
+        "JOIN users u ON u.id = fo.user_id "
+        "JOIN flats f ON f.id = fo.flat_id "
+        "WHERE fo.id=?",
+        (owner_id,),
+    )
+    if not row:
+        return err("Owner record not found", 404)
+    if g.role != "SUPER_ADMIN":
+        mem = qone("SELECT 1 FROM user_societies WHERE user_id=? AND society_id=? AND is_active=1", (g.uid, row["society_id"]))
+        if not mem:
+            return err("Access denied", 403)
+    return ok(r2d(row))
+
+
+@app.route("/api/owners/<int:owner_id>", methods=["PUT"])
+@admin_only
+def update_owner(owner_id):
+    row = qone(
+        "SELECT fo.id, fo.user_id, fo.flat_id, f.society_id "
+        "FROM flat_owners fo JOIN flats f ON f.id = fo.flat_id "
+        "WHERE fo.id=?",
+        (owner_id,),
+    )
+    if not row:
+        return err("Owner record not found", 404)
+    if g.role != "SUPER_ADMIN":
+        mem = qone("SELECT 1 FROM user_societies WHERE user_id=? AND society_id=? AND is_active=1", (g.uid, row["society_id"]))
+        if not mem:
+            return err("Access denied", 403)
+    d = request.json or {}
+    if "is_primary" in d:
+        qrun("UPDATE flat_owners SET is_primary=?, updated_at=? WHERE id=?", (1 if d["is_primary"] else 0, _now(), owner_id))
+    if "is_active" in d:
+        qrun("UPDATE flat_owners SET is_active=?, updated_at=? WHERE id=?", (1 if d["is_active"] else 0, _now(), owner_id))
+    ufields, uvals = [], []
+    if "name" in d:
+        ufields.append("name=?"); uvals.append(d["name"])
+    if "email" in d:
+        ufields.append("email=?"); uvals.append(d["email"])
+    if ufields:
+        uvals.extend([_now(), row["user_id"]])
+        qrun(f"UPDATE users SET {','.join(ufields)}, updated_at=? WHERE id=?", uvals)
+    updated = qone(
+        "SELECT fo.*, u.name, u.mobile, u.email, f.flat_number, f.society_id "
+        "FROM flat_owners fo JOIN users u ON u.id = fo.user_id JOIN flats f ON f.id = fo.flat_id "
+        "WHERE fo.id=?",
+        (owner_id,),
+    )
+    return ok(r2d(updated), "Owner updated")
+
+
+@app.route("/api/owners/<int:owner_id>", methods=["DELETE"])
+@auth_required
+def remove_owner(owner_id):
+    if g.role not in ("SUPER_ADMIN", "SOCIETY_ADMIN"):
+        return err("Admin access required", 403)
+
+    row = qone(
+        """
+        SELECT fo.id, fo.flat_id, fo.is_active, f.society_id
+        FROM flat_owners fo
+        JOIN flats f ON f.id = fo.flat_id
+        WHERE fo.id=?
+        """,
+        (owner_id,),
+    )
+    if not row:
+        return err("Owner record not found", 404)
+
+    if g.role != "SUPER_ADMIN":
+        mem = qone(
+            "SELECT 1 FROM user_societies WHERE user_id=? AND society_id=? AND is_active=1",
+            (g.uid, row["society_id"]),
+        )
+        if not mem:
+            return err("Access denied", 403)
+
+    if not row["is_active"]:
+        return ok({"id": owner_id, "is_active": 0}, "Owner already inactive")
+
+    qrun(
+        "UPDATE flat_owners SET is_active=0, updated_at=? WHERE id=?",
+        (_now(), owner_id),
+    )
+    return ok({"id": owner_id, "is_active": 0}, "Owner removed")
+
 @app.route("/api/tenants", methods=["POST"])
 @auth_required
 def add_tenant():
@@ -780,7 +899,53 @@ def confirm_payment():
                 (_now(),fid,ps+"-01",(pe+"-01") if pe else ps+"-01"))
             get_db().commit()
     except Exception as e: log.warning(f"Bill auto-pay: {e}")
-    return ok({"payment":r2d(qone("SELECT * FROM payments WHERE id=?",(pid,))),"receipt_number":rno})
+    payment_row = r2d(qone("SELECT * FROM payments WHERE id=?",(pid,)))
+    payer = qone("SELECT mobile, name FROM users WHERE id=?", (g.uid,))
+    wa_payload = _build_whatsapp_receipt(payment_row, flat["flat_number"], payer["mobile"] if payer else "")
+    return ok({"payment":payment_row,"receipt_number":rno,"whatsapp_receipt":wa_payload})
+
+
+def _build_whatsapp_payload(mobile, message):
+    import urllib.parse
+    digits = re.sub(r"\D", "", str(mobile or ""))
+    phone = f"91{digits[-10:]}" if len(digits) >= 10 else digits
+    url = f"https://wa.me/{phone}?text={urllib.parse.quote(message)}" if phone else f"https://wa.me/?text={urllib.parse.quote(message)}"
+    return {"phone": phone, "message": message, "url": url}
+
+
+def _build_whatsapp_receipt(payment, flat_number="", mobile=""):
+    rno = payment.get("receipt_number", "") if payment else ""
+    amt = payment.get("total_amount", 0) if payment else 0
+    plan = payment.get("plan_type", "MONTHLY") if payment else "MONTHLY"
+    msg = f"SocietyPro Payment Receipt\nReceipt: {rno}\nFlat: {flat_number or 'N/A'}\nPlan: {plan}\nAmount Paid: INR {amt}\nStatus: PAID"
+    return _build_whatsapp_payload(mobile, msg)
+
+
+def _build_visitor_whatsapp_alert(capture, flat_number="", mobile=""):
+    vname = capture.get("visitor_name") or "Gate Visitor"
+    veh = capture.get("vehicle_number") or "N/A"
+    conf = capture.get("plate_confidence")
+    ocr_st = capture.get("ocr_status") or "UNAVAILABLE"
+    conf_str = f" ({round(float(conf)*100 if float(conf)<=1 else float(conf), 1)}%)" if conf is not None else ""
+    photo_ref = capture.get("photo_url") or capture.get("photo_path") or "N/A"
+    status = capture.get("status") or "PENDING_RESIDENT"
+    msg = (
+        f"SocietyPro Gate Camera Alert\n"
+        f"Status: {status}\n"
+        f"Flat: {flat_number or 'N/A'}\n"
+        f"Visitor: {vname}\n"
+        f"Vehicle: {veh}{conf_str} [{ocr_st}]\n"
+        f"Photo: {photo_ref}"
+    )
+    payload = _build_whatsapp_payload(mobile, msg)
+    payload.update({
+        "target_flat": flat_number or None,
+        "vehicle_number": capture.get("vehicle_number"),
+        "plate_confidence": conf,
+        "ocr_status": ocr_st,
+        "photo_url": capture.get("photo_url") or capture.get("photo_path"),
+    })
+    return payload
 
 @app.route("/api/payments/history", methods=["GET"])
 @auth_required
@@ -819,6 +984,8 @@ def payment_history():
         sql += " ORDER BY p.created_at DESC"
         rows = r2l(qall(sql, params))
 
+    for row in rows:
+        row["whatsapp_receipt"] = _build_whatsapp_receipt(row, row.get("flat_number", ""), "")
     items, meta = paginate(rows, page, 20)
     return ok(items, meta=meta)
 
@@ -947,6 +1114,259 @@ def reject_visitor(vid):
 def exit_visitor(vid):
     qrun("UPDATE visitor_logs SET status='EXITED',exit_time=?,updated_at=? WHERE id=?",(_now(),_now(),vid))
     return ok(r2d(qone("SELECT v.*,f.flat_number FROM visitor_logs v LEFT JOIN flats f ON f.id=v.flat_id WHERE v.id=?",(vid,))))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# GATE CAMERA VISITOR APPROVAL (Additive Extension)
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _visitor_photo_dir():
+    d = os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "visitor_photos")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _is_flat_resident(uid, flat_id):
+    if not flat_id:
+        return False
+    fo = qone("SELECT 1 FROM flat_owners WHERE user_id=? AND flat_id=? AND is_active=1", (uid, flat_id))
+    if fo:
+        return True
+    ten = qone("SELECT 1 FROM tenants WHERE user_id=? AND flat_id=? AND is_active=1", (uid, flat_id))
+    return bool(ten)
+
+
+def _target_flat_mobile(flat_id):
+    row = qone(
+        "SELECT u.mobile FROM tenants t JOIN users u ON u.id=t.user_id "
+        "WHERE t.flat_id=? AND t.is_active=1 LIMIT 1",
+        (flat_id,),
+    )
+    if not row:
+        row = qone(
+            "SELECT u.mobile FROM flat_owners fo JOIN users u ON u.id=fo.user_id "
+            "WHERE fo.flat_id=? AND fo.is_active=1 ORDER BY fo.is_primary DESC LIMIT 1",
+            (flat_id,),
+        )
+    return row["mobile"] if row else ""
+
+
+@app.route("/api/security/visitor-capture", methods=["POST"])
+@auth_required
+def create_visitor_capture():
+    if g.role not in ("GUARD", "SOCIETY_ADMIN", "SUPER_ADMIN"):
+        return err("Guard or admin access required", 403)
+
+    is_multipart = request.content_type and "multipart/form-data" in request.content_type
+    d = request.form.to_dict() if is_multipart else (request.json or {})
+
+    raw_flat_id = d.get("target_flat_id") or d.get("flat_id")
+    try:
+        target_flat_id = int(raw_flat_id)
+    except (TypeError, ValueError):
+        return err("target_flat_id required", 400)
+
+    flat = qone("SELECT * FROM flats WHERE id=?", (target_flat_id,))
+    if not flat:
+        return err("Target flat not found", 404)
+
+    sid = flat["society_id"]
+    if g.role == "GUARD":
+        guard = qone("SELECT society_id FROM guards WHERE user_id=? AND is_active=1", (g.uid,))
+        if guard and guard["society_id"] != sid:
+            return err("Access denied for this society", 403)
+    elif g.role == "SOCIETY_ADMIN":
+        mem = qone("SELECT 1 FROM user_societies WHERE user_id=? AND society_id=? AND is_active=1", (g.uid, sid))
+        if not mem:
+            return err("Access denied for this society", 403)
+
+    visitor_name = (d.get("visitor_name") or "Gate Visitor").strip()
+    visitor_mobile = re.sub(r"\D", "", str(d.get("visitor_mobile") or "")) or None
+    purpose = (d.get("purpose") or "Gate Entry").strip()
+    visit_type = (d.get("visit_type") or "GUEST").strip().upper()
+
+    vehicle_number = (d.get("vehicle_number") or "").strip().upper() or None
+    plate_confidence = None
+    raw_conf = d.get("plate_confidence")
+    if raw_conf not in (None, ""):
+        try:
+            plate_confidence = float(raw_conf)
+            if plate_confidence < 0 or plate_confidence > 100:
+                return err("plate_confidence must be between 0 and 100", 400)
+        except (TypeError, ValueError):
+            return err("Invalid plate_confidence", 400)
+
+    manual_fallback = str(d.get("manual_fallback", "")).lower() in ("true", "1", "yes")
+    ocr_failed = str(d.get("ocr_failed", "")).lower() in ("true", "1", "yes")
+    if vehicle_number and plate_confidence is not None and plate_confidence > 0 and not manual_fallback and not ocr_failed:
+        ocr_status = "OCR_CAPTURED"
+    elif vehicle_number:
+        ocr_status = "MANUAL_FALLBACK"
+    else:
+        ocr_status = "UNAVAILABLE"
+
+    photo_path = (d.get("photo_path") or "").strip() or None
+    photo_url = (d.get("photo_url") or "").strip() or None
+    saved_file = None
+    if is_multipart and "photo" in request.files:
+        f = request.files["photo"]
+        if f and f.filename:
+            ext = os.path.splitext(f.filename)[1].lower()
+            if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+                return err("Unsupported photo format (use jpg, png, webp)", 400)
+            fname = f"gate_{int(time.time())}_{secrets.token_hex(4)}{ext}"
+            full = os.path.join(_visitor_photo_dir(), fname)
+            f.save(full)
+            photo_path = full
+            saved_file = fname
+
+    now_ts = _now()
+    guard_row = qone("SELECT id FROM guards WHERE user_id=? AND is_active=1", (g.uid,))
+    guard_id = guard_row["id"] if guard_row else None
+
+    vis_id = qrun(
+        "INSERT INTO visitor_logs(society_id,flat_id,guard_id,visitor_name,visitor_mobile,vehicle_number,purpose,visit_type,status,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        (sid, target_flat_id, guard_id, visitor_name, visitor_mobile, vehicle_number, purpose, visit_type, "PENDING", now_ts, now_ts),
+    )
+
+    cid = qrun(
+        "INSERT INTO gate_camera_captures(visitor_log_id,society_id,target_flat_id,captured_by,visitor_name,visitor_mobile,purpose,photo_path,photo_url,vehicle_number,plate_confidence,ocr_status,status,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (vis_id, sid, target_flat_id, g.uid, visitor_name, visitor_mobile, purpose, photo_path, photo_url, vehicle_number, plate_confidence, ocr_status, "PENDING_RESIDENT", now_ts, now_ts),
+    )
+
+    if saved_file and not photo_url:
+        photo_url = f"/api/security/visitor-captures/{cid}/photo"
+        qrun("UPDATE gate_camera_captures SET photo_url=? WHERE id=?", (photo_url, cid))
+
+    cap = r2d(qone(
+        "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+        "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.id=?",
+        (cid,),
+    ))
+    resident_mobile = _target_flat_mobile(target_flat_id)
+    cap["whatsapp_notification"] = _build_visitor_whatsapp_alert(cap, flat["flat_number"], resident_mobile)
+    return ok(cap, "Gate camera capture logged")
+
+
+@app.route("/api/security/visitor-captures", methods=["GET"])
+@auth_required
+def list_visitor_captures():
+    status = request.args.get("status")
+    target_flat_id = request.args.get("target_flat_id", type=int)
+
+    if g.role in ("OWNER", "TENANT"):
+        flat = _get_user_flat(g.uid)
+        if not flat:
+            return ok([])
+        sql = (
+            "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+            "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.target_flat_id=?"
+        )
+        params = [flat["id"]]
+    elif g.role == "GUARD":
+        guard = qone("SELECT society_id FROM guards WHERE user_id=? AND is_active=1", (g.uid,))
+        sid = guard["society_id"] if guard else 1
+        sql = (
+            "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+            "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.society_id=?"
+        )
+        params = [sid]
+        if target_flat_id:
+            sql += " AND c.target_flat_id=?"; params.append(target_flat_id)
+    elif g.role in ("SOCIETY_ADMIN", "SUPER_ADMIN"):
+        sid = request.args.get("society_id", type=int) or _get_user_society(g.uid)
+        sql = (
+            "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+            "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.society_id=?"
+        )
+        params = [sid]
+        if target_flat_id:
+            sql += " AND c.target_flat_id=?"; params.append(target_flat_id)
+    else:
+        return err("Access denied", 403)
+
+    if status:
+        sql += " AND c.status=?"; params.append(status.upper())
+    sql += " ORDER BY c.id DESC"
+    return ok(r2l(qall(sql, params)))
+
+
+@app.route("/api/security/visitor-captures/<int:capture_id>", methods=["GET"])
+@auth_required
+def get_visitor_capture(capture_id):
+    cap = qone(
+        "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+        "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.id=?",
+        (capture_id,),
+    )
+    if not cap:
+        return err("Capture record not found", 404)
+    if g.role in ("OWNER", "TENANT") and not _is_flat_resident(g.uid, cap["target_flat_id"]):
+        return err("Access denied", 403)
+    if g.role == "GUARD":
+        guard = qone("SELECT society_id FROM guards WHERE user_id=? AND is_active=1", (g.uid,))
+        if guard and guard["society_id"] != cap["society_id"]:
+            return err("Access denied", 403)
+    return ok(r2d(cap))
+
+
+@app.route("/api/security/visitor-captures/<int:capture_id>/photo", methods=["GET"])
+@auth_required
+def get_visitor_capture_photo(capture_id):
+    cap = qone("SELECT * FROM gate_camera_captures WHERE id=?", (capture_id,))
+    if not cap or not cap["photo_path"]:
+        return err("Photo not found", 404)
+    if g.role in ("OWNER", "TENANT") and not _is_flat_resident(g.uid, cap["target_flat_id"]):
+        return err("Access denied", 403)
+    photo_dir = os.path.realpath(_visitor_photo_dir())
+    full = os.path.realpath(cap["photo_path"])
+    if not full.startswith(photo_dir + os.sep) or not os.path.isfile(full):
+        return err("Photo file unavailable", 404)
+    return send_from_directory(photo_dir, os.path.basename(full))
+
+
+def _decide_visitor_capture(capture_id, new_status):
+    cap = qone("SELECT * FROM gate_camera_captures WHERE id=?", (capture_id,))
+    if not cap:
+        return err("Capture record not found", 404)
+    # Strict RBAC: ONLY the target flat's resident/owner may approve or reject
+    if not _is_flat_resident(g.uid, cap["target_flat_id"]):
+        return err("Only the target flat's resident/owner can approve or reject this capture", 403)
+    d = request.json or {}
+    note = (d.get("note") or d.get("decision_note") or "").strip() or None
+    now_ts = _now()
+    qrun(
+        "UPDATE gate_camera_captures SET status=?, decided_by=?, decided_at=?, decision_note=?, updated_at=? WHERE id=?",
+        (new_status, g.uid, now_ts, note, now_ts, capture_id),
+    )
+    if cap["visitor_log_id"]:
+        qrun(
+            "UPDATE visitor_logs SET status=?, approved_by=?, approved_at=?, updated_at=? WHERE id=?",
+            (new_status, g.uid, now_ts, now_ts, cap["visitor_log_id"]),
+        )
+    updated = r2d(qone(
+        "SELECT c.*, f.flat_number FROM gate_camera_captures c "
+        "LEFT JOIN flats f ON f.id=c.target_flat_id WHERE c.id=?",
+        (capture_id,),
+    ))
+    updated["whatsapp_notification"] = _build_visitor_whatsapp_alert(
+        updated, updated.get("flat_number", ""), _target_flat_mobile(cap["target_flat_id"])
+    )
+    return ok(updated, f"Visitor capture {new_status.lower()}")
+
+
+@app.route("/api/security/visitor-captures/<int:capture_id>/approve", methods=["PUT"])
+@auth_required
+def approve_visitor_capture(capture_id):
+    return _decide_visitor_capture(capture_id, "APPROVED")
+
+
+@app.route("/api/security/visitor-captures/<int:capture_id>/reject", methods=["PUT"])
+@auth_required
+def reject_visitor_capture(capture_id):
+    return _decide_visitor_capture(capture_id, "REJECTED")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # GUARDS  (admin management, guard self-view)
@@ -1731,6 +2151,10 @@ CREATE TABLE IF NOT EXISTS service_ratings(id INTEGER PRIMARY KEY AUTOINCREMENT,
 CREATE INDEX IF NOT EXISTS ix_srat_prov ON service_ratings(provider_id,rating_type);
 CREATE TABLE IF NOT EXISTS society_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT,society_id INTEGER NOT NULL,expense_month TEXT NOT NULL,category TEXT NOT NULL,title TEXT NOT NULL,amount REAL NOT NULL,vendor TEXT,invoice_number TEXT,payment_mode TEXT DEFAULT 'CASH',notes TEXT,added_by INTEGER,created_at TEXT,updated_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_exp_soc ON society_expenses(society_id,expense_month);
+CREATE TABLE IF NOT EXISTS gate_camera_captures(id INTEGER PRIMARY KEY AUTOINCREMENT,visitor_log_id INTEGER,society_id INTEGER NOT NULL,target_flat_id INTEGER NOT NULL,captured_by INTEGER,visitor_name TEXT,visitor_mobile TEXT,purpose TEXT,photo_path TEXT,photo_url TEXT,vehicle_number TEXT,plate_confidence REAL,ocr_status TEXT DEFAULT 'MANUAL_FALLBACK',status TEXT DEFAULT 'PENDING_RESIDENT',decided_by INTEGER,decided_at TEXT,decision_note TEXT,created_at TEXT,updated_at TEXT,FOREIGN KEY(visitor_log_id) REFERENCES visitor_logs(id),FOREIGN KEY(target_flat_id) REFERENCES flats(id));
+CREATE INDEX IF NOT EXISTS ix_gcc_soc ON gate_camera_captures(society_id,status);
+CREATE INDEX IF NOT EXISTS ix_gcc_flat ON gate_camera_captures(target_flat_id,status);
+CREATE INDEX IF NOT EXISTS ix_gcc_vis ON gate_camera_captures(visitor_log_id);
 """
 
 def _n2(): return datetime.utcnow().isoformat(sep=" ")
@@ -1829,12 +2253,137 @@ def init_db():
     db.commit(); seed(db); db.close()
     log.info("✅  DB ready → %s", DB_PATH)
 
+
+@app.post("/api/ai/helpdesk")
+def ai_helpdesk():
+    data = request.get_json(silent=True) or {}
+    q = (data.get("message") or "").strip()
+    ql = q.lower()
+
+    if any(k in ql for k in ["tap", "pipe", "leak", "plumb", "नळ", "पाणी गळ"]):
+        category, reply = "Plumbing", "ही तक्रार Plumbing मध्ये येते. कृपया फ्लॅट नंबर आणि वेळ कळवा; प्लंबर असाइन करता येईल."
+    elif any(k in ql for k in ["fuse", "switch", "light", "electric", "शॉर्ट", "लाइट"]):
+        category, reply = "Electrical", "ही तक्रार Electrical मध्ये येते. मेन MCB तपासून घ्या आणि इलेक्ट्रिशियनची विनंती नोंदवा."
+    elif any(k in ql for k in ["gate", "guard", "visitor", "pass", "पार्किंग", "park"]):
+        category, reply = "Security", "पार्किंग आणि विजिटर नियमांसाठी गेट पास सेक्शन तपासा; तातडीसाठी 112/गार्ड डेस्कशी संपर्क साधा."
+    elif any(k in ql for k in ["bill", "maintenance", "invoice", "मेंटेनन्स", "बिल"]):
+        category, reply = "Maintenance", "दरमहा मेंटेनन्स बिल आणि पावती Pay Maintenance टॅबमध्ये उपलब्ध असतात."
+    else:
+        category, reply = "General", "NestEase हेल्पडेस्क: नियम, मेंटेनन्स, विजिटर पास किंवा दुरुस्तीबद्दल प्रश्न विचारू शकता."
+
+    return jsonify({"success": True, "category": category, "reply": reply})
+
+
+DB_SERVICES_PATH = Path(__file__).resolve().parent / "nestease_services.db"
+
+def _svc_conn():
+    conn = sqlite3.connect(str(DB_SERVICES_PATH))
+    conn.row_factory = sqlite3.Row
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS service_bookings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            service TEXT NOT NULL,
+            flat_no TEXT NOT NULL,
+            slot TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Requested',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.commit()
+    return conn
+
+@app.get("/api/services/bookings")
+def list_service_bookings():
+    with _svc_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, service, flat_no, slot, status, created_at FROM service_bookings ORDER BY id DESC"
+        ).fetchall()
+    return jsonify({"success": True, "bookings": [dict(r) for r in rows]})
+
+@app.post("/api/services/book")
+def book_home_service():
+    d = request.get_json(silent=True) or {}
+    service = (d.get("service") or "").strip()
+    flat_no = (d.get("flat_no") or "").strip()
+    slot = (d.get("slot") or "10:00 AM - 12:00 PM").strip()
+    if not service or not flat_no:
+        return jsonify({"success": False, "error": "service and flat_no required"}), 400
+    with _svc_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO service_bookings (service, flat_no, slot, status) VALUES (?, ?, ?, 'Requested')",
+            (service, flat_no, slot),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT id, service, flat_no, slot, status, created_at FROM service_bookings WHERE id = ?",
+            (cur.lastrowid,),
+        ).fetchone()
+    return jsonify({"success": True, "booking": dict(row)})
+
+@app.route("/api/services/bookings/<int:bid>", methods=["HEAD"])
+def head_service_booking(bid):
+    with _svc_conn() as conn:
+        row = conn.execute("SELECT id FROM service_bookings WHERE id = ?", (bid,)).fetchone()
+    status = 200 if row else 404
+    resp = app.make_response(("", status))
+    resp.headers["X-Booking-Exists"] = "true" if row else "false"
+    return resp
+
+
+@app.route("/api/services/bookings/<int:bid>", methods=["PUT"])
+def replace_service_booking(bid):
+    d = request.get_json(silent=True) or {}
+    service = (d.get("service") or "").strip()
+    flat_no = (d.get("flat_no") or "").strip()
+    slot = (d.get("slot") or "").strip()
+    status = (d.get("status") or "Requested").strip()
+    if not service or not flat_no or not slot:
+        return jsonify({"success": False, "error": "service, flat_no, slot required"}), 400
+    with _svc_conn() as conn:
+        cur = conn.execute(
+            "UPDATE service_bookings SET service=?, flat_no=?, slot=?, status=? WHERE id=?",
+            (service, flat_no, slot, status, bid),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"success": False, "error": "booking not found"}), 404
+        row = conn.execute(
+            "SELECT id, service, flat_no, slot, status, created_at FROM service_bookings WHERE id=?",
+            (bid,),
+        ).fetchone()
+    return jsonify({"success": True, "booking": dict(row)})
+
+@app.route("/api/services/bookings/<int:bid>", methods=["PATCH"])
+def patch_service_booking(bid):
+    d = request.get_json(silent=True) or {}
+    fields, vals = [], []
+    for k in ["service", "flat_no", "slot", "status"]:
+        if k in d and str(d[k]).strip():
+            fields.append(f"{k}=?")
+            vals.append(str(d[k]).strip())
+    if not fields:
+        return jsonify({"success": False, "error": "no valid fields to update"}), 400
+    vals.append(bid)
+    with _svc_conn() as conn:
+        cur = conn.execute(
+            f"UPDATE service_bookings SET {', '.join(fields)} WHERE id=?",
+            tuple(vals),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"success": False, "error": "booking not found"}), 404
+        row = conn.execute(
+            "SELECT id, service, flat_no, slot, status, created_at FROM service_bookings WHERE id=?",
+            (bid,),
+        ).fetchone()
+    return jsonify({"success": True, "booking": dict(row)})
+
 if __name__ == "__main__":
     os.makedirs(STATIC, exist_ok=True)
     init_db()
     port = int(CFG["app"]["port"])
     log.info("\n"+"="*56+
-        f"\n🏘️   SocietyPro  →  http://localhost:{port}"+
+        f"\n🏘️   NestEase  →  http://localhost:{port}"+
         "\n\n  DEMO LOGINS  (mobile → OTP printed in this console)"+
         "\n  9999000000  Super Admin     SUPER_ADMIN  (all access)"+
         "\n  9999000001  Rajesh Agarwal  SOCIETY_ADMIN"+

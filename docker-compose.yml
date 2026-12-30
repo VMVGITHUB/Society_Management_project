@@ -59,5 +59,9 @@ services:
       - "8081:80"
 
 volumes:
-  sp_data:    # SQLite database persists across restarts
+  sp_data:
+    external: true
+    name: downloads_sp_data    # Preserve existing SQLite DB volume
   sp_logs:
+    external: true
+    name: downloads_sp_logs    # Preserve existing logs volume

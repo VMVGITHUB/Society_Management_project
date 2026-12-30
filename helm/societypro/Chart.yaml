@@ -1,0 +1,26 @@
+apiVersion: v2
+name: societypro
+description: A comprehensive society/apartment management system
+type: application
+version: 2.0.0
+appVersion: "2.0"
+
+keywords:
+  - society-management
+  - apartment
+  - property-management
+  - maintenance
+  - rent
+
+home: https://github.com/yourusername/societypro
+sources:
+  - https://github.com/yourusername/societypro
+
+maintainers:
+  - name: SocietyPro Team
+    email: support@societypro.com
+
+dependencies: []
+
+annotations:
+  category: Web Applications

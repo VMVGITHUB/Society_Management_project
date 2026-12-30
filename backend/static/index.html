@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>SocietyPro</title>
+<title>NestEase</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -261,9 +261,9 @@ body[data-role="GUARD"] .nav-item.active{color:var(--guard-accent);border-left-c
 
 <div id="auth-screen">
   <div class="auth-card">
-    <div class="auth-logo">SP</div>
-    <div class="auth-title">SocietyPro</div>
-    <div class="auth-sub">Smart Society Management</div>
+    <div class="auth-logo">NE</div>
+    <div class="auth-title">NestEase</div>
+    <div class="auth-sub">Smart Living &amp; Society Management</div>
     <div id="step-mobile">
       <div class="field">
         <label>Mobile Number</label>
@@ -291,8 +291,8 @@ body[data-role="GUARD"] .nav-item.active{color:var(--guard-accent);border-left-c
 <div id="app" style="display:none">
   <div id="sidebar">
     <div class="sb-logo">
-      <div class="logo-box">SP</div>
-      <div><div class="logo-txt">SocietyPro</div></div>
+      <div class="logo-box">NE</div>
+      <div><div class="logo-txt">NestEase</div></div>
     </div>
     <div class="sb-soc" id="sb-soc">
       <div class="sb-soc-name" id="sb-soc-name">Loading...</div>
@@ -413,10 +413,8 @@ function otpInput(el,idx) {
 }
 
 async function doSendOtp() {
-  const inp = document.getElementById('mob-inp');
-  const mobile = inp ? inp.value.replace(/\D/g,'') : '';
+  const mobile=document.getElementById('mob-inp').value.replace(/\D/g,'');
   if(mobile.length<10){toast('Enter valid 10-digit mobile','error');return;}
-  buildOtpBoxes();
   try {
     const r=await POST('/auth/send-otp',{mobile});
     document.getElementById('mob-show').textContent=mobile;
@@ -427,8 +425,7 @@ async function doSendOtp() {
       b.innerHTML=`🔑 Dev OTP: <b>${r.data.dev_otp}</b>`;
       r.data.dev_otp.split('').forEach((c,i)=>{const el=document.getElementById('o'+i);if(el)el.value=c;});
     }
-    const o0 = document.getElementById('o0');
-    if(o0) o0.focus();
+    document.getElementById('o0').focus();
   } catch(e){toast(e.message,'error');}
 }
 
@@ -456,11 +453,6 @@ function logout() {
   localStorage.removeItem('sp_token'); localStorage.removeItem('sp_sid');
   TOKEN=null; ME=null; location.reload();
 }
-
-window.doSendOtp = doSendOtp; 
-window.doVerifyOtp = doVerifyOtp;
-window.showMobileStep = showMobileStep;
-window.logout = logout; 
 
 // ── App Start ─────────────────────────────────────────────────────────────────
 async function startApp() {
@@ -524,7 +516,6 @@ const NAV_CONFIG = {
 const PAGE_LOADER = {
   plan:             loadPlanPage,
   expenses:         loadExpenses,
-  services:         ()=>guardedLoad('service_directory','Service Directory',loadServices),
   serviceReqs:      ()=>guardedLoad('service_requests','Service Requests',loadServiceRequests),
   ownerServices:    ()=>guardedLoad('service_directory','Service Directory',loadServices),
   ownerServiceReqs: ()=>guardedLoad('service_requests','Service Bookings',()=>loadServiceRequests('owner')),
@@ -1330,7 +1321,7 @@ async function loadFlats() {
 async function viewFlat(id,num){
   try{
     const r=await GET('/flats/'+id); const f=r.data;
-    const own=(f.owners||[]).map(o=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div class="avatar" style="width:26px;height:26px;font-size:10px;background:var(--blue-lt);color:var(--blue)">${(o.name||'?')[0]}</div><div style="flex:1"><div style="font-size:12px;font-weight:600">${o.name||o.mobile} ${o.is_primary?'<span class="badge blue">Primary</span>':''}</div><div style="font-size:11px;color:var(--text3)">${o.mobile}</div></div></div>`).join('');
+    const own=(f.owners||[]).map(o=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div class="avatar" style="width:26px;height:26px;font-size:10px;background:var(--blue-lt);color:var(--blue)">${(o.name||'?')[0]}</div><div style="flex:1"><div style="font-size:12px;font-weight:600">${o.name||o.mobile} ${o.is_primary?'<span class="badge blue">Primary</span>':''}</div><div style="font-size:11px;color:var(--text3)">${o.mobile}</div></div>${(ROLE==='SOCIETY_ADMIN'||ROLE==='SUPER_ADMIN')?`<button class="btn xs danger" onclick="removeOwner(${o.id},${id},'${num}')">Remove</button>`:''}</div>`).join('');
     const ten=(f.tenants||[]).map(t=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><div class="avatar" style="width:26px;height:26px;font-size:10px;background:#F3E5F5;color:#6A1B9A">${(t.name||'?')[0]}</div><div style="flex:1"><div style="font-size:12px;font-weight:600">${t.name||t.mobile}</div><div style="font-size:11px;color:var(--text3)">${t.mobile} · Rent: ${rupees(t.monthly_rent)}</div></div></div>`).join('');
     openModal(`Flat ${num}`,`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${statusBadge(f.status)} <span style="font-size:12px">${f.flat_type||'—'} · Floor ${f.floor||'—'} · ${f.area_sqft||'—'} sqft</span> <span style="font-size:12px;font-weight:700;margin-left:auto">${rupees(f.monthly_maintenance)}/mo</span></div><div style="font-size:12px;font-weight:700;margin-bottom:6px">Owners</div><div style="margin-bottom:10px">${own||'<div style="font-size:12px;color:var(--text3)">No owner linked</div>'}</div><button class="btn sm success" onclick="closeModal();showAddOwnerModal(${id})">+ Add Owner</button><div class="divider"></div><div style="font-size:12px;font-weight:700;margin-bottom:6px">Tenants</div><div style="margin-bottom:10px">${ten||'<div style="font-size:12px;color:var(--text3)">No tenant linked</div>'}</div><button class="btn sm warning" onclick="closeModal();showAddTenantModal(${id})">+ Add Tenant</button>`);
   }catch(e){toast(e.message,'error');}
@@ -1341,6 +1332,7 @@ function showAddFlatModal(){
 async function addFlat(){ const fn=document.getElementById('ffn').value.trim(); if(!fn){toast('Flat number required','error');return;} try{await POST('/flats',{society_id:SOCIETY_ID,flat_number:fn,flat_type:document.getElementById('fft').value,floor:+document.getElementById('ffl').value,area_sqft:+document.getElementById('ffa').value,monthly_maintenance:+document.getElementById('ffm').value||3500}); toast('Flat added!'); closeModal(); loadFlats();}catch(e){toast(e.message,'error');} }
 function showAddOwnerModal(fid){ openModal('Add Owner',`<div class="field"><label>Mobile *</label><input id="om" placeholder="9876543210" type="tel"></div><div class="field"><label>Full Name</label><input id="on" placeholder="Owner's name"></div><div class="field"><label>Email</label><input id="oe" type="email" placeholder="email@example.com"></div><button class="btn primary" style="width:100%;margin-top:6px" onclick="addOwner(${fid})">Add Owner</button>`); }
 async function addOwner(fid){ const m=document.getElementById('om').value.replace(/\D/g,''); if(m.length<10){toast('Valid mobile required','error');return;} try{await POST('/owners',{flat_id:fid,mobile:m,name:document.getElementById('on').value,email:document.getElementById('oe').value}); toast('Owner added!'); closeModal(); loadFlats();}catch(e){toast(e.message,'error');} }
+async function removeOwner(oid,fid,num){ if(!confirm('Remove this owner from the flat?'))return; try{await DEL('/owners/'+oid); toast('Owner removed'); viewFlat(fid,num); loadFlats();}catch(e){toast(e.message,'error');} }
 function showAddTenantModal(fid){ openModal('Add Tenant',`<div class="field"><label>Mobile *</label><input id="tm" placeholder="9876543210" type="tel"></div><div class="field"><label>Full Name</label><input id="tn" placeholder="Tenant's name"></div><div class="grid-2"><div class="field"><label>Lease Start</label><input id="tls" type="date"></div><div class="field"><label>Lease End</label><input id="tle" type="date"></div></div><div class="field"><label>Monthly Rent (₹)</label><input id="tr" type="number" placeholder="15000"></div><button class="btn primary" style="width:100%;margin-top:6px" onclick="addTenant(${fid})">Add Tenant</button>`); }
 async function addTenant(fid){ const m=document.getElementById('tm').value.replace(/\D/g,''); if(m.length<10){toast('Valid mobile required','error');return;} try{await POST('/tenants',{flat_id:fid,mobile:m,name:document.getElementById('tn').value,lease_start:document.getElementById('tls').value,lease_end:document.getElementById('tle').value,monthly_rent:+document.getElementById('tr').value}); toast('Tenant added!'); closeModal(); loadFlats();}catch(e){toast(e.message,'error');} }
 
@@ -1350,6 +1342,7 @@ async function addTenant(fid){ const m=document.getElementById('tm').value.repla
 async function loadMaintenance() {
   setTitle('Maintenance');
   setActions(`<button class="btn sm" onclick="genBills()">Generate Bills</button><button class="btn sm danger" onclick="applyPenalties()">Apply Penalties</button>`);
+  const month=date.today().replace(day=1).isoformat; // will use JS
   const today=new Date(); const m=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-01`;
   try {
     const r=await GET(`/maintenance/bills?society_id=${SOCIETY_ID}&month=${m}&page=1`);
@@ -1494,7 +1487,7 @@ function showPaySuccess(data,base,disc,fee,total){
     <div style="font-size:12px;color:var(--text3);margin-bottom:16px">Receipt saved to your account</div>
     <div style="background:var(--bg);border-radius:10px;padding:14px;text-align:left">
       <div style="display:flex;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:10px">
-        <div><div style="font-size:13px;font-weight:700">SocietyPro Receipt</div><div style="font-size:10px;color:var(--text3)">${data?.receipt_number||data?.payment?.receipt_number}</div></div>
+        <div><div style="font-size:13px;font-weight:700">NestEase Receipt</div><div style="font-size:10px;color:var(--text3)">${data?.receipt_number||data?.payment?.receipt_number}</div></div>
         <div style="font-size:11px;color:var(--text3)">${new Date().toLocaleDateString('en-IN')}</div>
       </div>
       <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px"><span style="color:var(--text2)">Method</span><span>${mDisp}</span></div>
@@ -1504,6 +1497,7 @@ function showPaySuccess(data,base,disc,fee,total){
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:15px;font-weight:800"><span>Total Paid</span><span style="color:${accent}">${rupees(total)}</span></div>
     </div>
     <div style="display:flex;gap:10px;margin-top:14px">
+      ${data?.whatsapp_receipt?.url?`<a class="btn success" style="flex:1;text-align:center;text-decoration:none" href="${data.whatsapp_receipt.url}" target="_blank" rel="noopener">WhatsApp Receipt</a>`:''}
       <button class="btn" style="flex:1" onclick="loadPayHistory()">View History</button>
       <button class="btn primary" style="flex:1;background:${accent};border-color:${accent}" onclick="navTo(ROLE==='SOCIETY_ADMIN'?'maintenance':'ownerHome',null)">Done ✓</button>
     </div>
@@ -1975,7 +1969,7 @@ function initChat() {
   chatInited = true;
   const ms = document.getElementById('chat-messages');
   const role = ({SUPER_ADMIN:'Super Admin',SOCIETY_ADMIN:'Society Admin',OWNER:'Flat Owner',TENANT:'Tenant',GUARD:'Security Guard'})[ROLE]||ROLE;
-  appendMsg(`Hi ${ME?.name?.split(' ')[0]||'there'}! 👋 I'm your SocietyPro assistant.\n\nYou're logged in as **${role}**. I can help you with:\n• How to use any feature\n• Understanding your plan & billing\n• Society management questions\n• Service booking & maintenance\n\nWhat would you like to know?`, 'bot');
+  appendMsg(`Hi ${ME?.name?.split(' ')[0]||'there'}! 👋 I'm your NestEase assistant.\n\nYou're logged in as **${role}**. I can help you with:\n• How to use any feature\n• Understanding your plan & billing\n• Society management questions\n• Service booking & maintenance\n\nWhat would you like to know?`, 'bot');
 }
 
 function appendMsg(text, type) {
@@ -2008,7 +2002,7 @@ async function askBot(question) {
     // Build context-aware system prompt
     const plan = _CURRENT_PLAN?.current_plan || 'UNKNOWN';
     const flatInfo = ME?.flat ? `Flat ${ME.flat.flat_number} in ${ME.flat.wing_name}` : 'not assigned';
-    const systemPrompt = `You are SocietyPro Assistant, a helpful AI embedded in a society management application.
+    const systemPrompt = `You are NestEase Assistant, a helpful AI embedded in a society management application.
 
 CURRENT USER CONTEXT:
 - Name: ${ME?.name||'User'}
@@ -2086,7 +2080,7 @@ function ruleBasedAnswer(q) {
     return 'To link a bank account: go to **Bank Account** → enter account holder name, account number (twice for verification), and IFSC code. All maintenance payments are settled to this account. Requires PAID plan.';
   if(lq.includes('free') || lq.includes('feature'))
     return `**FREE plan includes:** Flat management, visitor logs, announcements, complaints, guard management.\n\n**PAID plan adds:** Maintenance billing, online payments, bank account, service directory & booking, monthly expense tracking, and all future premium features.`;
-  return 'I\'m here to help with SocietyPro! Ask me about paying maintenance, visitor approval, booking services, managing expenses, upgrading your plan, or any other feature. What would you like to know?';
+  return 'I\'m here to help with NestEase! Ask me about paying maintenance, visitor approval, booking services, managing expenses, upgrading your plan, or any other feature. What would you like to know?';
 }
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
@@ -2100,12 +2094,12 @@ if(TOKEN){
 }
 </script>
 <!-- ── AI Chatbot Widget ────────────────────────────────────────────── -->
-<button id="chat-fab" onclick="toggleChat()" title="Ask SocietyPro Assistant">🤖<span class="chat-badge" id="chat-badge"></span></button>
+<button id="chat-fab" onclick="toggleChat()" title="Ask NestEase Assistant">🤖<span class="chat-badge" id="chat-badge"></span></button>
 
 <div id="chat-panel">
   <div class="chat-header">
     <div class="chat-avatar">🤖</div>
-    <div><div class="chat-title">SocietyPro Assistant</div><div class="chat-sub">Ask me anything about your society</div></div>
+    <div><div class="chat-title">NestEase Assistant</div><div class="chat-sub">Ask me anything about your society</div></div>
     <button class="chat-close" onclick="toggleChat()">×</button>
   </div>
   <div id="chat-messages"></div>
@@ -2124,3 +2118,4 @@ if(TOKEN){
 
 </body>
 </html>
+HTMLEOF
